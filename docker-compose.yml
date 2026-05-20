@@ -1,0 +1,118 @@
+version: "3.9"
+
+# =============================================================================
+# SISTEMA DE MONITORAMENTO DE SENSORES DE TEMPERATURA
+# Grupo 1 — Sistemas Distribuídos
+#
+# Serviços:
+#   server    → Servidor central (TCP + RMI/Pyro5)
+#   sensor_01 → Sensor de temperatura 1 (sala de servidores)
+#   sensor_02 → Sensor de temperatura 2 (data center)
+#   sensor_03 → Sensor de temperatura 3 (ambiente externo)
+#   admin     → Interface administrativa RMI (modo automático de demo)
+# =============================================================================
+
+services:
+
+  # ── Servidor Central ────────────────────────────────────────────────────────
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: servidor_central
+    ports:
+      - "9000:9000"   # TCP — sensores
+      - "9100:9100"   # RMI — administradores
+    networks:
+      - sensor_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import socket; s=socket.create_connection(('localhost',9000),timeout=3); s.close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  # ── Sensores TCP ─────────────────────────────────────────────────────────────
+  sensor_01:
+    build:
+      context: ./sensor
+      dockerfile: Dockerfile
+    container_name: sensor_sala_servidores
+    environment:
+      SENSOR_ID:    "SENSOR_SALA_01"
+      SERVER_HOST:  "server"
+      SERVER_PORT:  "9000"
+      INTERVALO:    "2"
+      TEMP_BASE:    "22"     # sala de servidores: fria
+      TEMP_VARIACAO: "3"
+    networks:
+      - sensor_net
+    depends_on:
+      server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  sensor_02:
+    build:
+      context: ./sensor
+      dockerfile: Dockerfile
+    container_name: sensor_datacenter
+    environment:
+      SENSOR_ID:    "SENSOR_DC_02"
+      SERVER_HOST:  "server"
+      SERVER_PORT:  "9000"
+      INTERVALO:    "3"
+      TEMP_BASE:    "35"     # data center: mais quente
+      TEMP_VARIACAO: "5"
+    networks:
+      - sensor_net
+    depends_on:
+      server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  sensor_03:
+    build:
+      context: ./sensor
+      dockerfile: Dockerfile
+    container_name: sensor_externo
+    environment:
+      SENSOR_ID:    "SENSOR_EXT_03"
+      SERVER_HOST:  "server"
+      SERVER_PORT:  "9000"
+      INTERVALO:    "5"
+      TEMP_BASE:    "28"     # ambiente externo
+      TEMP_VARIACAO: "8"
+    networks:
+      - sensor_net
+    depends_on:
+      server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  sensor_04:
+    build:
+      context: ./sensor
+      dockerfile: Dockerfile
+    container_name: sensor_rede
+    environment:
+      SENSOR_ID:    "SENSOR_REDE_04"
+      SERVER_HOST:  "server"
+      SERVER_PORT:  "9000"
+      INTERVALO:    "4"
+      TEMP_BASE:    "45"     # rack de rede: alta temperatura
+      TEMP_VARIACAO: "6"
+    networks:
+      - sensor_net
+    depends_on:
+      server:
+        condition: service_healthy
+    restart: unless-stopped
+
+# ── Rede interna Docker ───────────────────────────────────────────────────────
+networks:
+  sensor_net:
+    driver: bridge
+    name: sensor_monitor_net
